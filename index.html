@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>탕탕 서바이벌 (Survivor Rogue-lite)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome 아이콘 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #111827;
+            user-select: none;
+            touch-action: none;
+            font-family: 'Pretendard', sans-serif;
+        }
+        canvas {
+            display: block;
+            background-color: #1f2937;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        /* 조이스틱 스타일 */
+        #joystick-container {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: none; /* 모바일/터치 감지 시 스크립트로 활성화 */
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+            z-index: 40;
+        }
+        #joystick-knob {
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            position: absolute;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-white select-none">
+
+    <!-- 메인 컨테이너 -->
+    <div class="relative w-full h-screen max-w-6xl max-h-[900px] flex items-center justify-center overflow-hidden bg-gray-950 md:rounded-3xl border border-gray-800 shadow-2xl">
+        
+        <!-- 게임 캔버스 -->
+        <canvas id="gameCanvas" class="w-full h-full object-contain md:rounded-3xl"></canvas>
+
+        <!-- 모바일 가상 조이스틱 -->
+        <div id="joystick-container">
+            <div id="joystick-knob"></div>
+        </div>
+
+        <!-- 모바일 제어 패널 (궁극기 & 텔포 우측 배치) -->
+        <div class="absolute bottom-10 right-10 flex flex-col gap-4 z-40">
+            <!-- 모바일용 터치 궁극기 버튼 -->
+            <button id="mobileUltBtn" class="w-16 h-16 bg-blue-600/80 active:bg-blue-500 border border-blue-400 rounded-full hidden flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform">
+                <i class="fa-solid fa-circle-radiation text-xl text-white"></i>
+                <span class="text-[9px] font-bold mt-0.5 text-blue-200">궁극기</span>
+                <div id="mobileUltCooldownOverlay" class="absolute inset-0 bg-gray-900/80 rounded-full flex items-center justify-center text-xs font-bold text-red-400 hidden">10</div>
+            </button>
+
+            <!-- 모바일용 터치 텔레포트 버튼 -->
+            <button id="mobileTeleportBtn" class="w-16 h-16 bg-purple-600/80 active:bg-purple-500 border border-purple-400 rounded-full hidden flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform">
+                <i class="fa-solid fa-bolt text-xl text-white"></i>
+                <span class="text-[9px] font-bold mt-0.5 text-purple-200">텔레포트</span>
+                <div id="mobileTeleportCooldownOverlay" class="absolute inset-0 bg-gray-900/80 rounded-full flex items-center justify-center text-xs font-bold text-red-400 hidden">20</div>
+            </button>
+        </div>
+
+        <!-- 게임 시작 화면 대기실 -->
+        <div id="startScreen" class="absolute inset-0 bg-gray-950/90 flex flex-col items-center justify-center z-50 p-6 text-center">
+            <div class="max-w-md bg-gray-900 border border-blue-500/30 p-8 rounded-2xl shadow-2xl backdrop-blur-md transform transition-all duration-300">
+                <div class="w-20 h-20 bg-blue-500/20 text-blue-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-500/40">
+                    <i class="fa-solid fa-gamepad text-4xl animate-bounce"></i>
+                </div>
+                <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 mb-2">탕탕 서바이벌</h1>
+                <p class="text-cyan-400 text-xs font-bold mb-4">🎵 신나는 자체 제작 레트로 전자 음악이 재생됩니다!</p>
+                <p class="text-gray-400 text-sm mb-4">다양한 특수 몬스터들을 처치해 경험치를 얻으세요. 새로운 스킬들을 연마해 극한의 생존율을 증명해 보세요!</p>
+                
+                <div class="bg-gray-950/80 p-4 rounded-xl text-left text-xs space-y-2 text-gray-400 mb-4 border border-gray-800">
+                    <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 bg-gray-800 text-cyan-400 rounded font-bold">W,A,S,D</span> : 캐릭터 자유 이동 조작</div>
+                    <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 bg-gray-800 text-blue-400 rounded font-bold">SPACEBAR</span> : 궁극기 사용 (주변 광역 데미지)</div>
+                    <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 bg-gray-800 text-purple-400 rounded font-bold">E 키</span> : 위기 탈출 텔레포트 (안전한 적 없는 구역 이동)</div>
+                    <div class="flex items-center gap-2 text-yellow-500 font-medium"><i class="fa-solid fa-snowflake"></i> 감속 슬라임에게 맞아 이속이 느려지면 적 피해에 면역이 됩니다!</div>
+                    <div class="flex items-center gap-2 text-emerald-400 font-medium"><i class="fa-solid fa-satellite-dish"></i> <b>에너지 비콘</b> 안에서 버텨 충전하면 화면 전체 폭발! (게이지 천천히 충전)</div>
+                </div>
+
+                <!-- ** 히트박스 ON/OFF 토글 UI 추가 ** -->
+                <div class="flex items-center justify-between bg-gray-950/80 p-3.5 rounded-xl border border-gray-800 mb-6 text-sm text-gray-300">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-dot text-cyan-400"></i>
+                        <span class="font-bold">충돌 히트박스 시각화</span>
+                    </span>
+                    <label class="relative inline-flex items-center cursor-pointer select-none">
+                        <input type="checkbox" id="hitboxToggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                    </label>
+                </div>
+
+                <button id="startGameBtn" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-gray-950 font-bold text-lg rounded-xl shadow-lg shadow-cyan-500/20 active:scale-[0.98] transition-transform duration-100">
+                    작전 개시
+                </button>
+            </div>
+        </div>
+
+        <!-- /레벨업 카드 선택 화면 -->
+        <div id="levelupScreen" class="absolute inset-0 bg-gray-950/85 flex flex-col items-center justify-center z-40 p-6 hidden">
+            <h2 class="text-3xl md:text-4xl font-extrabold text-yellow-400 mb-1 tracking-wider animate-bounce">LEVEL UP!</h2>
+            <p class="text-gray-400 text-sm md:text-base mb-8">생존을 위한 새로운 전략적 특성을 선택하세요.</p>
+            
+            <div id="cardContainer" class="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl w-full">
+                <!-- 선택 카드는 자바스크립트로 동적 렌더링 -->
+            </div>
+        </div>
+
+        <!-- 게임 오버 화면 -->
+        <div id="gameOverScreen" class="absolute inset-0 bg-gray-950/95 flex flex-col items-center justify-center z-50 p-6 text-center hidden">
+            <div class="max-w-md bg-gray-900 border border-red-500/30 p-8 rounded-2xl shadow-2xl backdrop-blur-md">
+                <div class="w-20 h-20 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/40">
+                    <i class="fa-solid fa-rotate-left text-4xl"></i>
+                </div>
+                <h2 class="text-3xl font-extrabold text-red-500 mb-1">작전 종료</h2>
+                <p class="text-gray-400 text-sm mb-6">다시 작전을 준비하세요.</p>
+                
+                <div class="bg-gray-950/80 p-4 rounded-xl space-y-3 text-sm text-left border border-gray-800 mb-6">
+                    <div class="flex justify-between"><span class="text-gray-500">생존 시간:</span> <span id="finalTime" class="font-bold text-white">00:00</span></div>
+                    <div class="flex justify-between"><span class="text-gray-500">달성 레벨:</span> <span id="finalLevel" class="font-bold text-yellow-400">Lv.1</span></div>
+                    <div class="flex justify-between"><span class="text-gray-500">격퇴한 적:</span> <span id="finalKills" class="font-bold text-cyan-400">0마리</span></div>
+                </div>
+
+                <button id="restartGameBtn" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-gray-950 font-bold text-lg rounded-xl shadow-lg shadow-cyan-500/20 active:scale-[0.98] transition-transform duration-100">
+                    다시 도전하기
+                </button>
+            </div>
+        </div>
+
+        <!-- 상단 미니 HUD -->
+        <div class="absolute top-4 left-4 right-4 flex flex-col md:flex-row md:items-center justify-between gap-3 z-10 pointer-events-none">
+            <!-- 레벨 & 시간 & 체력 -->
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <span class="text-xs text-gray-400 font-bold">LV</span>
+                    <span id="hudLevel" class="text-lg font-black text-yellow-400">1</span>
+                </div>
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <i class="fa-regular fa-clock text-cyan-400"></i>
+                    <span id="hudTime" class="text-sm font-mono font-bold text-white">00:00</span>
+                </div>
+                <!-- 하트 생명력 표시 -->
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-1.5" id="hudHearts">
+                    <!-- 하트 아이콘이 자바스크립트로 표시됨 -->
+                </div>
+            </div>
+            
+            <!-- 기술 정보 및 처치수 -->
+            <div class="flex flex-wrap items-center gap-3 self-end md:self-auto">
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <i class="fa-solid fa-bolt text-purple-400" id="teleportIcon"></i>
+                    <span id="hudTeleportStatus" class="text-xs font-bold text-purple-400 font-mono">E READY</span>
+                </div>
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <i class="fa-solid fa-circle-radiation text-blue-400" id="ultIcon"></i>
+                    <span id="hudUltStatus" class="text-xs font-bold text-blue-400 font-mono">SPACE READY</span>
+                </div>
+                <div class="bg-gray-900/90 border border-gray-800 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <i class="fa-solid fa-crosshairs text-cyan-400"></i>
+                    <span id="hudKills" class="text-sm font-bold text-white">0</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- 모바일 여부 전역 판단 변수 선언 ---
+        const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+        // --- 모바일 조이스틱 전역 제어 변수 선언 (참조 오류 방지용) ---
+        let joystickActive = false;
+        let touchMoveDir = { x: 0, y: 0 };
+
+        // --- 히트박스 시각화 변수 선언 ---
+        let showHitboxes = false;
+
+        // --- Web Audio API 기반 레트로 배경음악(BGM) 발진기 정의 ---
+        let audioCtx = null;
+        let bgmInterval = null;
+        let noteIndex = 0;
+
+        const melodyPattern = [
+            293.66, 349.23, 440.00, 392.00, 349.23, 440.00, 523.25, 493.88,
+            440.00, 349.23, 293.66, 349.23, 392.00, 329.63, 261.63, 329.63,
+            349.23, 440.00, 392.00, 440.00, 523.25, 587.33, 523.25, 440.00,
+            493.88, 392.00, 440.00, 349.23, 392.00, 329.63, 293.66, 349.23
+        ];
+
+        const bassPattern = [
+            146.83, 146.83, 174.61, 174.61, 220.00, 220.00, 196.00, 196.00,
+            146.83, 146.83, 130.81, 130.81, 164.81, 164.81, 196.00, 196.00
+        ];
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function playSynthNote(frequency, duration, type = 'square', volume = 0.05) {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            try {
+                const osc = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+                
+                gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+                
+                osc.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                console.log("Audio play error", e);
+            }
+        }
+
+        function playNoiseBeat(duration, volume = 0.015) {
+            if (!audioCtx) return;
+            try {
+                const bufferSize = audioCtx.sampleRate * duration;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 7000; 
+
+                const gainNode = audioCtx.createGain();
+                gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+
+                noise.connect(filter);
+                filter.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+
+                noise.start();
+            } catch (e) {
+                // 예외 무시
+            }
+        }
+
+        function startBGM() {
+            initAudio();
+            if (bgmInterval) clearInterval(bgmInterval);
+            
+            noteIndex = 0;
+            bgmInterval = setInterval(() => {
+                if (gameState === 'PLAYING') {
+                    const freq = melodyPattern[noteIndex % melodyPattern.length];
+                    playSynthNote(freq, 0.18, 'square', 0.035);
+                    
+                    const bassFreq = bassPattern[Math.floor(noteIndex / 2) % bassPattern.length];
+                    playSynthNote(bassFreq, 0.3, 'sawtooth', 0.03);
+
+                    if (noteIndex % 2 === 0) {
+                        playNoiseBeat(0.08, 0.015); 
+                    } else {
+                        playNoiseBeat(0.04, 0.008); 
+                    }
+
+                    if (noteIndex % 8 === 4) {
+                        playSynthNote(120, 0.15, 'triangle', 0.08); 
+                    }
+
+                    noteIndex++;
+                }
+            }, 180); 
+        }
+
+        function stopBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        // --- 게임 시스템 설정 및 초기 상태 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const GAME_WIDTH = 1200;
+        const GAME_HEIGHT = 800;
+
+        let scale = 1;
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const containerWidth = container.clientWidth;
+            const containerHeight = container.clientHeight;
+
+            const scaleX = containerWidth / GAME_WIDTH;
+            const scaleY = containerHeight / GAME_HEIGHT;
+            scale = Math.min(scaleX, scaleY);
+
+            canvas.width = GAME_WIDTH;
+            canvas.height = GAME_HEIGHT;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let gameState = 'START';
+        let score = 0;
+        let kills = 0;
+        let startTime = 0;
+        let elapsedGameTime = 0;
+        let lastTime = 0;
+
+        let mouseX = GAME_WIDTH / 2;
+        let mouseY = GAME_HEIGHT / 2;
+
+        // ** [독창성 기능용 변수] **
+        let beacons = [];             // 전술 비콘 목록
+        let lastBeaconTime = 0;       // 최근 비콘 투하 시간
+
+        // 키 입력 리스너
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Space' || e.code === 'KeyE') {
+                e.preventDefault(); 
+            }
+            keys[e.code] = true;
+            
+            if (gameState === 'PLAYING') {
+                if (e.code === 'Space') {
+                    triggerUltimate();
+                }
+                if (e.code === 'KeyE') {
+                    triggerTeleport();
+                }
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = (e.clientX - rect.left) / (rect.width / GAME_WIDTH);
+            mouseY = (e.clientY - rect.top) / (rect.height / GAME_HEIGHT);
+        });
+
+        // --- 플레이어 기본 설계 ---
+        const player = {
+            x: GAME_WIDTH / 2,
+            y: GAME_HEIGHT / 2,
+            radius: 16,
+            baseSpeed: 3.5,
+            speed: 3.5,
+            level: 1,
+            xp: 0,
+            maxXp: 10,
+            
+            // 체력 시스템
+            hp: 10,
+            maxHp: 10,
+            invincibleTime: 1000, 
+            lastHitTime: 0, 
+            
+            slowTimer: 0,      
+            poisonTimer: 0,    
+            lastPoisonTick: 0, 
+
+            damage: 10,
+            bulletSpeed: 8.5,
+            fireRate: 400,
+            lastShot: 0,
+            piercing: 1,
+            
+            // 궁극기 관련 옵션 (10초 대기)
+            ultCooldown: 10000, 
+            lastUltTime: 0,
+            ultRadius: 300, 
+            ultDamage: 60,
+
+            // 텔레포트 관련 옵션 (20초 대기, 최대 거리 875px)
+            teleportCooldown: 20000,
+            lastTeleportTime: 0,
+            teleportDistance: 875, 
+
+            // 가디언 위성 스킬
+            shieldActive: false,
+            shieldRadius: 80,
+            shieldAngle: 0,
+            magnetRange: 100,
+            facingAngle: 0,
+            color: '#10b981',
+
+            // --- [특수 기능 전용 변수] ---
+            enemySpeedMultiplier: 1.0,  
+            hasPlasmaBarrier: false,     
+            plasmaBarrierRadius: 65,     
+            plasmaBarrierDamage: 12,     
+            secondaryGunLevel: 0,        
+            lastSecShot: 0,              
+            
+            // ** 2번째 사격 부무장 순찰 드론 전용 속성 설계 **
+            droneX: GAME_WIDTH / 2,      
+            droneY: GAME_HEIGHT / 2 - 50, 
+            droneVx: 2,                  
+            droneVy: -2,                 
+            droneSpeed: 4,               
+            droneTargetX: GAME_WIDTH / 2,
+            droneTargetY: GAME_HEIGHT / 2,
+            droneMoveTimer: 0,           
+
+            chainLightningChance: 0.0,   
+            
+            reset() {
+                this.x = GAME_WIDTH / 2;
+                this.y = GAME_HEIGHT / 2;
+                this.level = 1;
+                this.xp = 0;
+                this.maxXp = 10;
+                
+                this.hp = 10;
+                this.maxHp = 10;
+                this.lastHitTime = 0;
+                
+                this.slowTimer = 0;
+                this.poisonTimer = 0;
+                this.lastPoisonTick = 0;
+
+                this.baseSpeed = 3.5;
+                this.speed = 3.5;
+                this.damage = 10;
+                this.bulletSpeed = 8.5;
+                this.fireRate = 400;
+                this.lastShot = 0;
+                this.piercing = 1;
+                
+                this.lastUltTime = 0;
+                this.lastTeleportTime = 0;
+                
+                this.shieldActive = false;
+                this.shieldRadius = 80;
+                this.magnetRange = 100;
+
+                // 신규 능력치 초기화
+                this.enemySpeedMultiplier = 1.0;
+                this.hasPlasmaBarrier = false;
+                this.secondaryGunLevel = 0;
+                this.lastSecShot = 0;
+                this.chainLightningChance = 0.0;
+
+                // 드론 최초 위치 초기화
+                this.droneX = GAME_WIDTH / 2;
+                this.droneY = GAME_HEIGHT / 2 - 50;
+                this.droneVx = 2;
+                this.droneVy = -2;
+                this.droneTargetX = GAME_WIDTH / 2;
+                this.droneTargetY = GAME_HEIGHT / 2;
+                this.droneMoveTimer = 0;
+            }
+        };
+
+        // --- ** 하트 체력바 UI 빌더 ** ---
+        function updateHeartUI() {
+            const heartContainer = document.getElementById('hudHearts');
+            if (!heartContainer) return;
+            heartContainer.innerHTML = '';
+            
+            const fullHearts = Math.floor(player.hp);
+            const hasHalf = (player.hp % 1) >= 0.5;
+
+            for (let i = 0; i < player.maxHp; i++) {
+                const heart = document.createElement('i');
+                if (i < fullHearts) {
+                    heart.className = 'fa-solid fa-heart text-red-500 text-sm drop-shadow-[0_0_4px_rgba(239,68,68,0.7)]';
+                } else if (i === fullHearts && hasHalf) {
+                    heart.className = 'fa-solid fa-heart-half-stroke text-red-500 text-sm drop-shadow-[0_0_4px_rgba(239,68,68,0.7)]';
+                } else {
+                    heart.className = 'fa-regular fa-heart text-gray-600 text-sm';
+                }
+                heartContainer.appendChild(heart);
+            }
+        }
+
+        // --- 엔티티 배열 관리 ---
+        let bullets = [];
+        let enemies = [];
+        let gems = [];
+        let particles = [];
+        let textPopups = [];
+        let guardians = [];
+        let shockwaves = []; 
+        let laserLines = []; // 부무장 공격용 시각 피드백 번개선 효과
+
+        // ** [독창성 기능 1] 에너지 충전 비콘 클래스 (충전 속도 천천히 오르도록 밸런싱) **
+        class EnergyBeacon {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 120;       // 충전 가능한 점령지 범위
+                this.charge = 0;         // 점령 충전 게이지 (0 ~ 100)
+                this.maxCharge = 100;
+                this.pulseTimer = 0;     // 시각 이펙트용 서클 타이머
+                this.complete = false;   // 점령 성공 여부
+            }
+
+            update(dt) {
+                this.pulseTimer += 0.05 * dt;
+
+                // 플레이어가 범위 안에 서 있는지 검사
+                const d = Math.hypot(player.x - this.x, player.y - this.y);
+                if (d < this.radius) {
+                    // **[밸런스 수정] 충전 속도를 기존 0.25에서 0.06으로 대폭 하향하여 천천히 차오르게 연산 적용**
+                    this.charge = Math.min(this.maxCharge, this.charge + 0.06 * dt);
+                    
+                    // 파티클 생성으로 점령 충전 상태 피드백 전달
+                    if (Math.random() < 0.15) {
+                        particles.push({
+                            x: randomRange(this.x - this.radius, this.x + this.radius),
+                            y: this.y,
+                            vx: 0,
+                            vy: randomRange(-2, -4),
+                            radius: randomRange(1.5, 3),
+                            color: '#10b981',
+                            alpha: 1,
+                            life: randomRange(15, 30)
+                        });
+                    }
+                } else {
+                    // 범위 밖으로 이탈하면 게이지 감쇠 처리
+                    this.charge = Math.max(0, this.charge - 0.1 * dt);
+                }
+
+                // 100% 가득 차면 대폭발 격발 유도
+                if (this.charge >= this.maxCharge && !this.complete) {
+                    this.complete = true;
+                    this.triggerMegaExplosion();
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                
+                // 점령 반경 범위 가이드 라인 링 드로잉
+                ctx.strokeStyle = this.complete ? '#10b981' : 'rgba(16, 185, 129, 0.25)';
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([4, 6]);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 점령 원형 내부 은은한 아우라
+                ctx.fillStyle = this.complete ? 'rgba(16, 185, 129, 0.08)' : 'rgba(6, 182, 212, 0.02)';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 비콘 센트럴 중심 코어 탑 구조 그리기
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#10b981';
+                ctx.fillStyle = '#10b981';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 코어 레이저 프로그레스 안테나
+                ctx.strokeStyle = '#059669';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x, this.y - 18);
+                ctx.stroke();
+
+                // 안테나 끝 미니 크리스탈 원형 지지대
+                ctx.fillStyle = '#34d399';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - 18, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 실시간 로딩 진행 수치 원형 프로그레스바 렌더링
+                if (!this.complete) {
+                    ctx.strokeStyle = '#06b6d4';
+                    ctx.lineWidth = 4;
+                    ctx.setLineDash([]);
+                    const startAngle = -Math.PI / 2;
+                    const endAngle = startAngle + (Math.PI * 2 * (this.charge / this.maxCharge));
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 16, startAngle, endAngle);
+                    ctx.stroke();
+
+                    // 충전도 % 숫자 표기
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.font = 'bold 9px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`${Math.round(this.charge)}%`, this.x, this.y - 25);
+                } else {
+                    ctx.fillStyle = '#10b981';
+                    ctx.font = 'bold 9px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`CHARGED`, this.x, this.y - 25);
+                }
+
+                ctx.restore();
+            }
+
+            // 비콘 충전 성공 시 화면 전체 대폭발 트리거
+            triggerMegaExplosion() {
+                // 사운드 방출 효과음 연출
+                playSynthNote(180, 0.6, 'sawtooth', 0.12);
+                playSynthNote(600, 0.4, 'sine', 0.08);
+
+                // 엄청난 크기의 비주얼 메가 원형 광원 충격파 생성
+                shockwaves.push(new Shockwave(this.x, this.y, 600, '#10b981'));
+                createSparks(this.x, this.y, '#10b981', 40);
+
+                // 화면 전체에 폭발하는 텍스트 문구 연출
+                createDamageText(this.x, this.y - 45, "에너지 비콘 충전 완료!", '#10b981');
+
+                // 전 화면 내 존재하는 모든 몬스터 일제 일격 타격 격퇴 데미지 부여
+                enemies.forEach(enemy => {
+                    const deathDamage = 500; // 보스도 치명적 피해, 잡몹은 전멸 가능한 대미지
+                    enemy.hp -= deathDamage;
+                    createDamageText(enemy.x, enemy.y - 12, `비콘폭발: ${deathDamage}`, '#10b981');
+                    createSparks(enemy.x, enemy.y, '#34d399', 4);
+                });
+
+                // 점령 성취 리워드로 캐릭터 체력 회복 및 대량의 보석 즉석 투하 유도
+                player.hp = Math.min(player.maxHp, player.hp + 2.5); // 하트 2.5칸 회복 보너스 제공
+                updateHeartUI();
+                createDamageText(player.x, player.y - 30, "+2.5 하트", '#10b981');
+
+                // 보석 15개를 사방 무작위 투하
+                for (let i = 0; i < 15; i++) {
+                    const gemAngle = Math.random() * Math.PI * 2;
+                    const gemDist = randomRange(30, 150);
+                    const gemX = this.x + Math.cos(gemAngle) * gemDist;
+                    const gemY = this.y + Math.sin(gemAngle) * gemDist;
+                    gems.push(new Gem(gemX, gemY, 1, false));
+                }
+            }
+        }
+
+        // --- 유틸리티 함수 ---
+        function randomRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        // 텍스트 출력기
+        function createDamageText(x, y, text, color = '#f87171') {
+            textPopups.push({
+                x,
+                y,
+                text,
+                color,
+                alpha: 1,
+                life: 30,
+                vy: -1.5
+            });
+        }
+
+        // 파티클 생성기
+        function createSparks(x, y, color, count = 5) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x,
+                    y,
+                    vx: randomRange(-3, 3),
+                    vy: randomRange(-3, 3),
+                    radius: randomRange(2.5, 5),
+                    color,
+                    alpha: 1,
+                    life: randomRange(20, 30)
+                });
+            }
+        }
+
+        // --- 적 객체 정의 ---
+        class Enemy {
+            constructor(type, x, y) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                
+                switch(type) {
+                    case 'fast':
+                        this.radius = 11;
+                        this.speed = 2.8; 
+                        this.hp = 10;     
+                        this.color = '#ef4444'; 
+                        this.xpVal = 2;
+                        this.hitDamage = 0.5; 
+                        break;
+                    case 'tank':
+                        this.radius = 24;
+                        this.speed = 1.2; 
+                        this.hp = 70;     
+                        this.color = '#8b5cf6';
+                        this.xpVal = 5;
+                        this.hitDamage = 1.0; 
+                        break;
+                    case 'boss':
+                        this.radius = 42;
+                        this.speed = 1.6; 
+                        this.hp = 400;    
+                        this.color = '#f43f5e';
+                        this.xpVal = 50; 
+                        this.hitDamage = 1.5; 
+                        break;
+                    case 'frost': 
+                        this.radius = 14;
+                        this.speed = 1.7;
+                        this.hp = 25;
+                        this.color = '#06b6d4'; 
+                        this.xpVal = 3;
+                        this.hitDamage = 0.5; 
+                        break;
+                    case 'poison': 
+                        this.radius = 15;
+                        this.speed = 1.5;
+                        this.hp = 30;
+                        this.color = '#a3e635'; 
+                        this.xpVal = 4;
+                        this.hitDamage = 0.5; 
+                        break;
+                    case 'normal':
+                    default:
+                        this.radius = 14;
+                        this.speed = 2.0; 
+                        this.hp = 18;     
+                        this.color = '#f59e0b';
+                        this.xpVal = 1;
+                        this.hitDamage = 0.5; 
+                        break;
+                }
+                this.maxHp = this.hp;
+            }
+
+            update(dt) {
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist > 5) {
+                    const finalSpeed = this.speed * player.enemySpeedMultiplier;
+                    this.x += (dx / dist) * finalSpeed * dt;
+                    this.y += (dy / dist) * finalSpeed * dt;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = this.color;
+                
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#ffffff';
+                const eyeOffset = this.radius * 0.35;
+                const eyeSize = this.radius * 0.18;
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const angle = Math.atan2(dy, dx);
+                
+                const eyeX1 = this.x + Math.cos(angle - 0.4) * eyeOffset;
+                const eyeY1 = this.y + Math.sin(angle - 0.4) * eyeOffset;
+                const eyeX2 = this.x + Math.cos(angle + 0.4) * eyeOffset;
+                const eyeY2 = this.y + Math.sin(angle + 0.4) * eyeOffset;
+
+                ctx.beginPath();
+                ctx.arc(eyeX1, eyeY1, eyeSize, 0, Math.PI * 2);
+                ctx.arc(eyeX2, eyeY2, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.type === 'frost') {
+                    ctx.strokeStyle = '#e0f2fe';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x - this.radius - 3, this.y);
+                    ctx.lineTo(this.x + this.radius + 3, this.y);
+                    ctx.moveTo(this.x, this.y - this.radius - 3);
+                    ctx.lineTo(this.x, this.y + this.radius + 3);
+                    ctx.stroke();
+                } else if (this.type === 'poison') {
+                    ctx.fillStyle = '#a3e635';
+                    ctx.beginPath();
+                    ctx.arc(this.x - 5, this.y - this.radius, 3, 0, Math.PI * 2);
+                    ctx.arc(this.x + 5, this.y - this.radius - 2, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (this.hp < this.maxHp) {
+                    const barWidth = this.radius * 2;
+                    const barHeight = 4;
+                    ctx.fillStyle = '#374151';
+                    ctx.fillRect(this.x - this.radius, this.y - this.radius - 10, barWidth, barHeight);
+                    
+                    ctx.fillStyle = '#ef4444';
+                    const currentPercent = Math.max(0, this.hp / this.maxHp);
+                    ctx.fillRect(this.x - this.radius, this.y - this.radius - 10, barWidth * currentPercent, barHeight);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // --- 탄환 클래스 ---
+        class Bullet {
+            constructor(x, y, angle, damage, speed, piercing) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.speed = speed;
+                this.damage = damage;
+                this.radius = 5;
+                this.piercing = piercing;
+                this.targetsHit = [];
+                this.color = '#38bdf8';
+            }
+
+            update(dt) {
+                this.x += Math.cos(this.angle) * this.speed * dt;
+                this.y += Math.sin(this.angle) * this.speed * dt;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+                ctx.lineWidth = this.radius;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x - Math.cos(this.angle) * 15, this.y - Math.sin(this.angle) * 15);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- 경험치 보석 클래스 ---
+        class Gem {
+            constructor(x, y, xpVal, isMega = false) {
+                this.x = x;
+                this.y = y;
+                this.xpVal = xpVal;
+                this.isMega = isMega; 
+                this.radius = isMega ? 15 : 6;
+                this.color = isMega ? '#fbbf24' : '#10b981'; 
+                this.magnetSpeed = 0;
+            }
+
+            update(dt) {
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                const checkRange = this.isMega ? player.magnetRange * 1.5 : player.magnetRange;
+
+                if (dist < checkRange) {
+                    this.magnetSpeed += 0.4 * dt;
+                    const currentSpeed = Math.min(12, this.magnetSpeed);
+                    this.x += (dx / dist) * currentSpeed * dt;
+                    this.y += (dy / dist) * currentSpeed * dt;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.shadowBlur = this.isMega ? 15 : 6;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+                
+                if (this.isMega) {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x - 12, this.y + 10);
+                    ctx.lineTo(this.x + 12, this.y + 10);
+                    ctx.lineTo(this.x + 15, this.y - 8);
+                    ctx.lineTo(this.x + 7, this.y + 2);
+                    ctx.lineTo(this.x, this.y - 14); 
+                    ctx.lineTo(this.x - 7, this.y + 2);
+                    ctx.lineTo(this.x - 15, this.y - 8);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y - 15, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y - this.radius);
+                    ctx.lineTo(this.x + this.radius, this.y);
+                    ctx.lineTo(this.x, this.y + this.radius);
+                    ctx.lineTo(this.x - this.radius, this.y);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        // --- 가장 가까운 적 찾기 유틸리티 ---
+        function getNearestEnemy() {
+            if (enemies.length === 0) return null;
+            let nearest = null;
+            let minDist = Infinity;
+            
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+                const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = enemy;
+                }
+            }
+            return nearest;
+        }
+
+        // --- 특정 좌표에서 가장 가까운 적 찾기 (드론 조준용) ---
+        function getNearestEnemyToPoint(px, py) {
+            if (enemies.length === 0) return null;
+            let nearest = null;
+            let minDist = Infinity;
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+                const dist = Math.hypot(enemy.x - px, enemy.y - py);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = enemy;
+                }
+            }
+            return nearest;
+        }
+
+        // --- 게임 리셋 앤 시작 루프 ---
+        function initGame() {
+            player.reset();
+            bullets = [];
+            enemies = [];
+            gems = [];
+            particles = [];
+            textPopups = [];
+            guardians = [];
+            shockwaves = [];
+            laserLines = [];
+            beacons = [];
+            lastBeaconTime = 0;
+            score = 0;
+            kills = 0;
+            startTime = Date.now();
+            elapsedGameTime = 0;
+            gameState = 'PLAYING';
+
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('levelupScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            
+            updateHeartUI();
+            startBGM();
+            
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        let lastSpawnTime = 0;
+        function handleEnemySpawning(currentTime) {
+            let spawnCooldown = Math.max(200, 800 - (elapsedGameTime * 5));
+
+            if (currentTime - lastSpawnTime > spawnCooldown) {
+                lastSpawnTime = currentTime;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = randomRange(450, 600);
+                const rx = player.x + Math.cos(angle) * distance;
+                const ry = player.y + Math.sin(angle) * distance;
+
+                let type = 'normal';
+                const roll = Math.random() * 100;
+                
+                if (elapsedGameTime > 120) { 
+                    if (roll < 8) type = 'boss';
+                    else if (roll < 22) type = 'poison'; 
+                    else if (roll < 44) type = 'frost';  
+                    else if (roll < 65) type = 'tank';
+                    else if (roll < 83) type = 'fast';
+                } else if (elapsedGameTime > 60) { 
+                    if (roll < 3) type = 'boss';
+                    else if (roll < 18) type = 'poison';
+                    else if (roll < 38) type = 'frost';
+                    else if (roll < 60) type = 'tank';
+                    else if (roll < 80) type = 'fast';
+                } else if (elapsedGameTime > 20) { 
+                    if (roll < 15) type = 'frost';
+                    else if (roll < 30) type = 'fast';
+                    else if (roll < 45) type = 'tank';
+                }
+
+                enemies.push(new Enemy(type, rx, ry));
+            }
+        }
+
+        function checkLevelUp() {
+            if (player.xp >= player.maxXp) {
+                player.xp -= player.maxXp;
+                player.level++;
+                player.maxXp = Math.round(player.maxXp * 1.4 + 5);
+                
+                playSynthNote(440, 0.1, 'sine', 0.08);
+                playSynthNote(880, 0.2, 'sine', 0.08);
+
+                createDamageText(player.x, player.y - 20, "레벨업!", '#facc15');
+                createSparks(player.x, player.y, '#facc15', 15);
+                
+                openLevelUpSelect();
+            }
+        }
+
+        // ** 레벨업 카드 선택 풀 구현 (생명 아뮬렛 레벨제한 추가) **
+        function openLevelUpSelect() {
+            gameState = 'LEVELUP';
+            document.getElementById('levelupScreen').classList.remove('hidden');
+            
+            // player.level 이 10 미만인 경우 'max_hp' (생명 아뮬렛) 카드를 제외합니다.
+            const available = ALL_UPGRADES.filter(upgrade => {
+                if (upgrade.id === 'max_hp' && player.level < 10) {
+                    return false;
+                }
+                return true;
+            });
+
+            const chosen = [];
+            while (chosen.length < 3 && available.length > 0) {
+                const randIndex = Math.floor(Math.random() * available.length);
+                chosen.push(available.splice(randIndex, 1)[0]);
+            }
+
+            const container = document.getElementById('cardContainer');
+            container.innerHTML = '';
+
+            chosen.forEach(item => {
+                const card = document.createElement('div');
+                card.className = "bg-gray-900 border-2 border-gray-800 hover:border-cyan-500 rounded-2xl p-6 cursor-pointer flex flex-col items-center text-center transition-all duration-200 transform hover:-translate-y-1.5 shadow-lg relative overflow-hidden group";
+                
+                card.innerHTML = `
+                    <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${item.color}"></div>
+                    <div class="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <i class="fa-solid ${item.icon} text-2xl text-cyan-400"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-white mb-2">${item.name}</h3>
+                    <p class="text-xs text-gray-400 leading-relaxed">${item.desc}</p>
+                `;
+
+                card.addEventListener('click', () => {
+                    item.action();
+                    closeLevelUpSelect();
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        function closeLevelUpSelect() {
+            document.getElementById('levelupScreen').classList.add('hidden');
+            gameState = 'PLAYING';
+            updateHeartUI();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            stopBGM(); 
+            playSynthNote(180, 0.8, 'sawtooth', 0.15);
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            
+            const minutes = Math.floor(elapsedGameTime / 60);
+            const seconds = Math.floor(elapsedGameTime % 60);
+            const strTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            document.getElementById('finalTime').innerText = strTime;
+            document.getElementById('finalLevel').innerText = `Lv.${player.level}`;
+            document.getElementById('finalKills').innerText = `${kills}마리`;
+        }
+
+        // --- 메인 드로잉 및 업데이트 루프 ---
+        function gameLoop(timestamp) {
+            if (gameState !== 'PLAYING') return;
+
+            const dt = (timestamp - lastTime) / 16.66;
+            lastTime = timestamp;
+
+            const now = Date.now();
+            const realElapsedTime = (now - startTime) / 1000;
+            elapsedGameTime = realElapsedTime;
+
+            // --- **[독창성 기믹 2] 전술 비콘 실시간 젠 연산 (40초 주기 투하)** ---
+            if (now - lastBeaconTime > 40000) {
+                lastBeaconTime = now;
+                // 플레이어 주변 적절한 위치에 비콘 투하
+                const bx = randomRange(150, GAME_WIDTH - 150);
+                const by = randomRange(150, GAME_HEIGHT - 150);
+                beacons.push(new EnergyBeacon(bx, by));
+                
+                createDamageText(bx, by - 40, "에너지 비콘 점령지 투하!", '#10b981');
+                playSynthNote(520, 0.35, 'sine', 0.07);
+            }
+
+            // --- 플레이어 실시간 상태이상 계산 연산 ---
+            if (player.slowTimer > 0) {
+                player.slowTimer -= 16.66 * dt;
+                player.speed = player.baseSpeed * 0.5; 
+            } else {
+                player.slowTimer = 0;
+                player.speed = player.baseSpeed; 
+            }
+
+            if (player.poisonTimer > 0) {
+                player.poisonTimer -= 16.66 * dt;
+                if (now - player.lastPoisonTick >= 1000) {
+                    player.lastPoisonTick = now;
+                    player.hp = Math.max(0, player.hp - 0.5); 
+                    
+                    createDamageText(player.x, player.y - 30, "독 피해 -0.5", '#a3e635');
+                    createSparks(player.x, player.y, '#a3e635', 8);
+                    updateHeartUI();
+                    
+                    playSynthNote(220, 0.15, 'triangle', 0.04);
+
+                    if (player.hp <= 0) {
+                        player.hp = 0;
+                        triggerGameOver();
+                    }
+                }
+            } else {
+                player.poisonTimer = 0;
+            }
+
+            // 화면 청소 및 기본 배경 그리드
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            
+            // 바닥 그리드 그리기
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            const gridSize = 80;
+            for (let x = 0; x < GAME_WIDTH; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, GAME_HEIGHT);
+                ctx.stroke();
+            }
+            for (let y = 0; y < GAME_HEIGHT; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(GAME_WIDTH, y);
+                ctx.stroke();
+            }
+
+            // 1. 플레이어 이동 처리
+            let dx = 0;
+            let dy = 0;
+
+            if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+            if (joystickActive) {
+                dx = touchMoveDir.x;
+                dy = touchMoveDir.y;
+            }
+
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.sqrt(dx * dx + dy * dy);
+                player.x += (dx / len) * player.speed * dt;
+                player.y += (dy / len) * player.speed * dt;
+                
+                player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
+                player.y = Math.max(player.radius, Math.min(GAME_HEIGHT - player.radius, player.y));
+
+                player.facingAngle = Math.atan2(dy, dx);
+            }
+
+            const targetEnemy = getNearestEnemy();
+            let aimAngle;
+            
+            if (targetEnemy) {
+                aimAngle = Math.atan2(targetEnemy.y - player.y, targetEnemy.x - player.x);
+            } else {
+                aimAngle = Math.atan2(mouseY - player.y, mouseX - player.x);
+            }
+
+            // 가디언 위성 업데이트
+            if (player.shieldActive) {
+                guardians.forEach(g => {
+                    g.update(dt, player.x, player.y);
+                    g.draw(ctx, player.x, player.y);
+                });
+            }
+
+            // 플라즈마 에너지 쉴드 영구 배리어 렌더링 & 히트 처리
+            if (player.hasPlasmaBarrier) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(236, 72, 153, 0.4)'; 
+                ctx.lineWidth = 4;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#ec4899';
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.plasmaBarrierRadius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(236, 72, 153, 0.04)';
+                ctx.fill();
+                ctx.restore();
+
+                ctx.save();
+                ctx.strokeStyle = '#f472b6';
+                ctx.lineWidth = 2;
+                const barrierLineAngle = (timestamp / 200) % (Math.PI * 2);
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.plasmaBarrierRadius, barrierLineAngle, barrierLineAngle + 0.8);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.plasmaBarrierRadius, barrierLineAngle + Math.PI, barrierLineAngle + Math.PI + 0.8);
+                ctx.stroke();
+                ctx.restore();
+
+                // 플라즈마 에너지 쉴드 히트박스 디스플레이
+                if (showHitboxes) {
+                    ctx.save();
+                    ctx.strokeStyle = '#ec4899';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(player.x, player.y, player.plasmaBarrierRadius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.fillStyle = '#ec4899';
+                    ctx.font = '9px monospace';
+                    ctx.fillText(`BARRIER_R:${player.plasmaBarrierRadius}`, player.x - 45, player.y - player.plasmaBarrierRadius - 4);
+                    ctx.restore();
+                }
+            }
+
+            // ** 순찰 지원 드론 화면 전체 자유도 AI 비행 연산 및 무장 격발 **
+            if (player.secondaryGunLevel > 0) {
+                // 1. 드론 목적지 재설정 타이머 업데이트
+                player.droneMoveTimer -= 16.66 * dt;
+                
+                // 목적지 부근에 도달했거나 타이머가 만료되면 무작위 목적지 새로 타겟팅
+                const distToTarget = Math.hypot(player.droneTargetX - player.droneX, player.droneTargetY - player.droneY);
+                if (distToTarget < 20 || player.droneMoveTimer <= 0) {
+                    player.droneTargetX = randomRange(80, GAME_WIDTH - 80);
+                    player.droneTargetY = randomRange(80, GAME_HEIGHT - 80);
+                    player.droneMoveTimer = randomRange(3000, 6000); 
+                }
+
+                // 2. 목적지를 향해 부드러운 가속 움직임 적용 (화면 전체 활보)
+                const moveAngle = Math.atan2(player.droneTargetY - player.droneY, player.droneTargetX - player.droneX);
+                player.droneVx = player.droneVx * 0.95 + Math.cos(moveAngle) * player.droneSpeed * 0.05;
+                player.droneVy = player.droneVy * 0.95 + Math.sin(moveAngle) * player.droneSpeed * 0.05;
+                
+                player.droneX += player.droneVx * dt;
+                player.droneY += player.droneVy * dt;
+
+                // 화면 탈출 이탈 방지 가두기
+                player.droneX = Math.max(20, Math.min(GAME_WIDTH - 20, player.droneX));
+                player.droneY = Math.max(20, Math.min(GAME_HEIGHT - 20, player.droneY));
+
+                // 3. 드론 외형 렌더링
+                ctx.save();
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#d946ef';
+                ctx.fillStyle = '#a855f7'; 
+                
+                ctx.beginPath();
+                ctx.arc(player.droneX, player.droneY, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(player.droneX - 14, player.droneY);
+                ctx.lineTo(player.droneX + 14, player.droneY);
+                ctx.stroke();
+
+                ctx.fillStyle = '#f472b6';
+                ctx.beginPath();
+                ctx.arc(player.droneX - 14, player.droneY, 3, 0, Math.PI * 2);
+                ctx.arc(player.droneX + 14, player.droneY, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = (Math.floor(timestamp / 150) % 2 === 0) ? '#22d3ee' : '#ffffff';
+                ctx.beginPath();
+                ctx.arc(player.droneX, player.droneY, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // 4. 드론 자체 위치에서 가장 가까운 적 탐색 및 격발
+                const droneTargetEnemy = getNearestEnemyToPoint(player.droneX, player.droneY);
+                
+                if (now - player.lastSecShot > 500 && droneTargetEnemy) {
+                    player.lastSecShot = now;
+                    
+                    const secondaryDamage = Math.round(player.damage * 1.5);
+                    droneTargetEnemy.hp -= secondaryDamage;
+
+                    laserLines.push({
+                        x1: player.droneX,
+                        y1: player.droneY,
+                        x2: droneTargetEnemy.x,
+                        y2: droneTargetEnemy.y,
+                        color: '#d946ef',
+                        alpha: 1,
+                        width: 3,
+                        life: 10
+                    });
+
+                    playSynthNote(750, 0.06, 'triangle', 0.03); 
+                    createDamageText(droneTargetEnemy.x, droneTargetEnemy.y - 15, `드론: ${secondaryDamage}`, '#c084fc');
+                    createSparks(droneTargetEnemy.x, droneTargetEnemy.y, '#e879f9', 3);
+                }
+            }
+
+            // 2. 플레이어 본체 드로잉 (피격 깜빡임 및 감속/중독 상태 아우라 지원)
+            const isInvincible = (now - player.lastHitTime < player.invincibleTime);
+            
+            if (!isInvincible || Math.floor(now / 80) % 2 === 0) {
+                ctx.save();
+                ctx.shadowBlur = isInvincible ? 25 : 15;
+                
+                if (player.poisonTimer > 0) {
+                    ctx.shadowColor = '#a3e635'; 
+                    ctx.fillStyle = '#a3e635';
+                } else if (player.slowTimer > 0) {
+                    // 감속(면역) 상태일 때는 결빙 느낌의 특수 하늘색 아우라 방출
+                    ctx.shadowColor = '#06b6d4'; 
+                    ctx.fillStyle = '#22d3ee';
+                } else {
+                    ctx.shadowColor = isInvincible ? '#ef4444' : player.color;
+                    ctx.fillStyle = isInvincible ? '#f87171' : player.color;
+                }
+
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                const eyeX = player.x + Math.cos(aimAngle) * 8;
+                const eyeY = player.y + Math.sin(aimAngle) * 8;
+                ctx.beginPath();
+                ctx.arc(eyeX, eyeY, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // **감속 중 면역 상태 시각화 특수 이중 서리링 그리기**
+                if (player.slowTimer > 0) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(6, 182, 212, 0.5)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([2, 4]);
+                    ctx.beginPath();
+                    ctx.arc(player.x, player.y, player.radius + 6, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // [신규 기능] 플레이어 히트박스(물리 경계선) 시각화
+            if (showHitboxes) {
+                ctx.save();
+                ctx.strokeStyle = '#22c55e'; 
+                ctx.lineWidth = 2;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.fillStyle = '#22c55e';
+                ctx.font = 'bold 9px monospace';
+                ctx.fillText(`P_R:${player.radius}`, player.x - 20, player.y - player.radius - 4);
+                ctx.restore();
+            }
+
+            // 3. 충격파 업뎃 & 렌더링
+            shockwaves = shockwaves.filter(sw => {
+                sw.update(dt);
+                sw.draw(ctx);
+                return sw.radius < sw.maxRadius;
+            });
+
+            // 4. 레이저 선 보조 연출 드로잉
+            laserLines = laserLines.filter(line => {
+                line.life -= dt;
+                line.alpha = Math.max(0, line.life / 15);
+                
+                ctx.save();
+                ctx.globalAlpha = line.alpha;
+                ctx.strokeStyle = line.color;
+                ctx.lineWidth = line.width;
+                ctx.beginPath();
+                ctx.moveTo(line.x1, line.y1);
+                ctx.lineTo(line.x2, line.y2);
+                ctx.stroke();
+                ctx.restore();
+
+                return line.life > 0;
+            });
+
+            // 5. 총알 자동 발사 알고리즘
+            if (now - player.lastShot > player.fireRate) {
+                player.lastShot = now;
+                bullets.push(new Bullet(player.x, player.y, aimAngle, player.damage, player.bulletSpeed, player.piercing));
+                playSynthNote(480, 0.08, 'sine', 0.02);
+            }
+
+            // 6. 총알 업데이트 및 화면 경계 검출
+            bullets = bullets.filter(bullet => {
+                bullet.update(dt);
+                bullet.draw(ctx);
+
+                // [신규 기능] 탄환 히트박스 시각화
+                if (showHitboxes) {
+                    ctx.save();
+                    ctx.strokeStyle = '#38bdf8'; 
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                return bullet.x >= 0 && bullet.x <= GAME_WIDTH && bullet.y >= 0 && bullet.y <= GAME_HEIGHT;
+            });
+
+            // ** [독창성 기믹 2] 전술 비콘 실시간 업데이트 및 렌더링 **
+            beacons = beacons.filter(beacon => {
+                beacon.update(dt);
+                beacon.draw(ctx);
+                return !beacon.complete; // 충전이 완료된 폭발 비콘은 목록에서 제거
+            });
+
+            // 7. 경험치 보석 업데이트 & 드로잉
+            gems = gems.filter(gem => {
+                gem.update(dt);
+                gem.draw(ctx);
+
+                // [신규 기능] 경험치 보석 히트박스 및 자석 범위 시각화
+                if (showHitboxes) {
+                    ctx.save();
+                    ctx.strokeStyle = gem.color;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.arc(gem.x, gem.y, gem.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                const dist = Math.hypot(player.x - gem.x, player.y - gem.y);
+                if (dist < player.radius + gem.radius) {
+                    player.xp += gem.xpVal;
+                    if (gem.isMega) {
+                        playSynthNote(523.25, 0.1, 'sine', 0.06);
+                        playSynthNote(659.25, 0.1, 'sine', 0.06);
+                        playSynthNote(783.99, 0.25, 'sine', 0.06);
+                    } else {
+                        playSynthNote(650, 0.05, 'sine', 0.03);
+                    }
+                    createSparks(gem.x, gem.y, gem.color, gem.isMega ? 15 : 3);
+                    checkLevelUp();
+                    return false;
+                }
+                return true;
+            });
+
+            // 8. 몬스터 업데이트 & 충돌 판정
+            enemies = enemies.filter(enemy => {
+                enemy.update(dt);
+                enemy.draw(ctx);
+
+                // [신규 기능] 몬스터 히트박스 시각화
+                if (showHitboxes) {
+                    ctx.save();
+                    ctx.strokeStyle = '#f87171'; 
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([3, 3]);
+                    ctx.beginPath();
+                    ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    
+                    ctx.fillStyle = '#f87171';
+                    ctx.font = 'bold 9px monospace';
+                    ctx.fillText(`E_R:${enemy.radius}`, enemy.x - 15, enemy.y - enemy.radius - 4);
+                    ctx.restore();
+                }
+
+                // 플라즈마 에너지 쉴드 영구 배리어 충돌 및 데미지 검사
+                if (player.hasPlasmaBarrier) {
+                    const distToBarrier = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                    if (distToBarrier < player.plasmaBarrierRadius + enemy.radius) {
+                        const barrierLastHit = enemy.barrierLastHitTime || 0;
+                        if (now - barrierLastHit > 200) {
+                            enemy.barrierLastHitTime = now;
+                            enemy.hp -= player.plasmaBarrierDamage;
+                            
+                            createDamageText(enemy.x, enemy.y - 12, player.plasmaBarrierDamage, '#f472b6');
+                            createSparks(enemy.x, enemy.y, '#f472b6', 1);
+                            playSynthNote(900, 0.04, 'sine', 0.01);
+                        }
+                    }
+                }
+
+                // 몬스터 대 플레이어 물리적 피격 데미지 연산 (이동 속도 저하 상태 시 피격 무적 처리 추가!)
+                const distToPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (distToPlayer < player.radius + enemy.radius) {
+                    const hitNow = Date.now();
+                    
+                    // 만약 player.slowTimer가 0보다 크면(이속 저하 감속 디버프에 걸렸다면) 몸통 박치기 피해 면역
+                    if (player.slowTimer > 0) {
+                        const lastImmuneBubble = enemy.lastImmuneBubble || 0;
+                        if (hitNow - lastImmuneBubble > 500) {
+                            enemy.lastImmuneBubble = hitNow;
+                            createDamageText(player.x, player.y - 30, "면역!", '#38bdf8');
+                            createSparks(player.x, player.y, '#06b6d4', 2);
+                        }
+                    } else if (hitNow - player.lastHitTime > player.invincibleTime) {
+                        player.hp = Math.max(0, player.hp - enemy.hitDamage); 
+                        player.lastHitTime = hitNow;
+                        
+                        playSynthNote(120, 0.25, 'sawtooth', 0.1);
+
+                        if (enemy.type === 'frost') {
+                            player.slowTimer = 3000; 
+                            createDamageText(player.x, player.y - 45, "감속 & 피해 면역 (3초)", '#38bdf8');
+                            playSynthNote(300, 0.3, 'sine', 0.05);
+                        } else if (enemy.type === 'poison') {
+                            player.poisonTimer = 5000; 
+                            player.lastPoisonTick = hitNow;
+                            createDamageText(player.x, player.y - 45, "맹독 감염 (5초)", '#a3e635');
+                            playSynthNote(180, 0.3, 'triangle', 0.05);
+                        }
+
+                        createDamageText(player.x, player.y - 30, `-${enemy.hitDamage} 하트`, '#ef4444');
+                        createSparks(player.x, player.y, '#f87171', 12);
+                        updateHeartUI();
+
+                        if (player.hp <= 0) {
+                            player.hp = 0;
+                            triggerGameOver();
+                        }
+                    }
+                }
+
+                // 가디언 위성 회전 쉴드 충돌 검출
+                if (player.shieldActive) {
+                    guardians.forEach(g => {
+                        const gx = player.x + Math.cos(g.baseAngle) * g.radius;
+                        const gy = player.y + Math.sin(g.baseAngle) * g.radius;
+                        const distToGuardian = Math.hypot(gx - enemy.x, gy - enemy.y);
+
+                        if (distToGuardian < g.size + enemy.radius) {
+                            const lastHit = g.lastHitTimes.get(enemy) || 0;
+                            if (now - lastHit > 250) {
+                                enemy.hp -= g.damage;
+                                g.lastHitTimes.set(enemy, now);
+                                playSynthNote(350, 0.05, 'square', 0.02);
+                                createDamageText(enemy.x, enemy.y - 12, g.damage, '#67e8f9');
+                                createSparks(enemy.x, enemy.y, '#06b6d4', 2);
+                            }
+                        }
+                    });
+                }
+
+                // 탄환 충돌 및 연쇄 전자기 번개 격발 여부
+                bullets.forEach(bullet => {
+                    const distToBullet = Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y);
+                    if (distToBullet < bullet.radius + enemy.radius) {
+                        if (!bullet.targetsHit.includes(enemy)) {
+                            enemy.hp -= bullet.damage;
+                            bullet.targetsHit.push(enemy);
+                            bullet.piercing--;
+
+                            createDamageText(enemy.x, enemy.y - 15, bullet.damage, '#f87171');
+                            createSparks(bullet.x, bullet.y, bullet.color, 4);
+
+                            if (player.chainLightningChance > 0 && Math.random() < player.chainLightningChance) {
+                                triggerChainLightning(enemy, bullet.damage);
+                            }
+
+                            if (bullet.piercing <= 0) {
+                                bullet.x = -9999;
+                            }
+                        }
+                    }
+                });
+
+                // 사망 처리
+                if (enemy.hp <= 0) {
+                    kills++;
+                    playSynthNote(200, 0.08, 'triangle', 0.03);
+                    
+                    if (enemy.type === 'boss') {
+                        gems.push(new Gem(enemy.x, enemy.y, enemy.xpVal, true));
+                    } else {
+                        gems.push(new Gem(enemy.x, enemy.y, enemy.xpVal, false));
+                    }
+                    return false;
+                }
+
+                return true;
+            });
+
+            // 9. 파티클 업데이트
+            particles = particles.filter(p => {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life / 25);
+                
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                return p.life > 0;
+            });
+
+            // 10. 텍스트 이펙트 업데이트
+            textPopups = textPopups.filter(p => {
+                p.y += p.vy * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life / 30);
+
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.font = 'bold 13px system-ui';
+                ctx.fillStyle = p.color;
+                ctx.textAlign = 'center';
+                ctx.fillText(p.text, p.x, p.y);
+                ctx.restore();
+
+                return p.life > 0;
+            });
+
+            // 적 스폰 발생기 지속
+            handleEnemySpawning(timestamp);
+
+            // --- 궁극기 및 텔레포트 발밑 쿨다운 HUD 그리기 (Symmetrical Dual Ring) ---
+            const ultRemaining = player.ultCooldown - (now - player.lastUltTime);
+            const teleportRemaining = player.teleportCooldown - (now - player.lastTeleportTime);
+            
+            const ultIcon = document.getElementById('ultIcon');
+            const teleportIcon = document.getElementById('teleportIcon');
+            const hudUltStatus = document.getElementById('hudUltStatus');
+            const hudTeleportStatus = document.getElementById('hudTeleportStatus');
+            
+            const mobileUltOverlay = document.getElementById('mobileUltCooldownOverlay');
+            const mobileTeleportOverlay = document.getElementById('mobileTeleportCooldownOverlay');
+
+            // --- 궁극기 상태 갱신 ---
+            if (ultRemaining > 0) {
+                const sec = (ultRemaining / 1000).toFixed(1);
+                hudUltStatus.innerText = `SPACE: ${sec}s`;
+                hudUltStatus.className = 'text-xs font-bold text-red-400 font-mono';
+                ultIcon.className = 'fa-solid fa-circle-radiation text-red-400';
+                
+                if (isMobile) {
+                    mobileUltOverlay.classList.remove('hidden');
+                    mobileUltOverlay.innerText = Math.ceil(ultRemaining / 1000);
+                }
+
+                // 캐릭터 발밑 우측 원형 HUD (Space)
+                ctx.save();
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                ctx.beginPath();
+                ctx.arc(player.x - 20, player.y + 28, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#3b82f6';
+                const startAngle = -Math.PI / 2;
+                const endAngle = startAngle + (Math.PI * 2 * (ultRemaining / player.ultCooldown));
+                ctx.beginPath();
+                ctx.arc(player.x - 20, player.y + 28, 12, startAngle, endAngle);
+                ctx.stroke();
+
+                ctx.font = '900 8px monospace';
+                ctx.fillStyle = '#60a5fa';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${Math.ceil(ultRemaining/1000)}`, player.x - 20, player.y + 31);
+                ctx.restore();
+            } else {
+                hudUltStatus.innerText = 'SPACE READY';
+                hudUltStatus.className = 'text-xs font-bold text-blue-400 font-mono';
+                ultIcon.className = 'fa-solid fa-circle-radiation text-blue-400 animate-pulse';
+                
+                if (isMobile) {
+                    mobileUltOverlay.classList.add('hidden');
+                }
+
+                ctx.save();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#3b82f6';
+                ctx.setLineDash([2, 2]);
+                ctx.beginPath();
+                ctx.arc(player.x - 20, player.y + 28, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.font = '900 7px monospace';
+                ctx.fillStyle = '#60a5fa';
+                ctx.textAlign = 'center';
+                ctx.fillText(`SPACE`, player.x - 20, player.y + 31);
+                ctx.restore();
+            }
+
+            // --- 텔레포트 상태 갱신 ---
+            if (teleportRemaining > 0) {
+                const sec = (teleportRemaining / 1000).toFixed(1);
+                hudTeleportStatus.innerText = `E: ${sec}s`;
+                hudTeleportStatus.className = 'text-xs font-bold text-red-400 font-mono';
+                teleportIcon.className = 'fa-solid fa-bolt text-red-400';
+
+                if (isMobile) {
+                    mobileTeleportOverlay.classList.remove('hidden');
+                    mobileTeleportOverlay.innerText = Math.ceil(teleportRemaining / 1000);
+                }
+
+                // 캐릭터 발밑 좌측 원형 HUD (E)
+                ctx.save();
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                ctx.beginPath();
+                ctx.arc(player.x + 20, player.y + 28, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#a855f7';
+                const startAngle = -Math.PI / 2;
+                const endAngle = startAngle + (Math.PI * 2 * (teleportRemaining / player.teleportCooldown));
+                ctx.beginPath();
+                ctx.arc(player.x + 20, player.y + 28, 12, startAngle, endAngle);
+                ctx.stroke();
+
+                ctx.font = '900 8px monospace';
+                ctx.fillStyle = '#c084fc';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${Math.ceil(teleportRemaining/1000)}`, player.x + 20, player.y + 31);
+                ctx.restore();
+            } else {
+                hudTeleportStatus.innerText = 'E READY';
+                hudTeleportStatus.className = 'text-xs font-bold text-purple-400 font-mono';
+                teleportIcon.className = 'fa-solid fa-bolt text-purple-400 animate-pulse';
+
+                if (isMobile) {
+                    mobileTeleportOverlay.classList.add('hidden');
+                }
+
+                ctx.save();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#a855f7';
+                ctx.setLineDash([2, 2]);
+                ctx.beginPath();
+                ctx.arc(player.x + 20, player.y + 28, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.font = '900 7px monospace';
+                ctx.fillStyle = '#c084fc';
+                ctx.textAlign = 'center';
+                ctx.fillText(`E`, player.x + 20, player.y + 31);
+                ctx.restore();
+            }
+
+            // 상단 HUD 데이터 업데이트
+            const minutes = Math.floor(elapsedGameTime / 60);
+            const seconds = Math.floor(elapsedGameTime % 60);
+            document.getElementById('hudTime').innerText = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            document.getElementById('hudLevel').innerText = player.level;
+            document.getElementById('hudKills').innerText = kills;
+
+            // 하단 경험치 바 드로잉
+            const barY = GAME_HEIGHT - 12;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+            ctx.fillRect(10, barY, GAME_WIDTH - 20, 8);
+            
+            ctx.fillStyle = '#10b981';
+            const xpPercent = Math.min(1, player.xp / player.maxXp);
+            ctx.fillRect(10, barY, (GAME_WIDTH - 20) * xpPercent, 8);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 이벤트 연결 구성 ---
+        document.getElementById('startGameBtn').addEventListener('click', initGame);
+        document.getElementById('restartGameBtn').addEventListener('click', initGame);
+
+        // ** 히트박스 ON/OFF 리스너 연동 **
+        const hitboxToggle = document.getElementById('hitboxToggle');
+        hitboxToggle.addEventListener('change', (e) => {
+            showHitboxes = e.target.checked;
+        });
+
+        // 첫 시작 대기실 화면 구성
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    </script>
+</body>
+</html>
