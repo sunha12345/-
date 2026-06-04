@@ -117,8 +117,8 @@
             </div>
         </div>
 
-        <!-- /레벨업 카드 선택 화면 -->
-        <div id="levelupScreen" class="absolute inset-0 bg-gray-950/85 flex flex-col items-center justify-center z-40 p-6 hidden">
+        <!-- /레벨업 카드 선택 화면 (우선순위를 z-[60]으로 올리고 상호작용성 강화) -->
+        <div id="levelupScreen" class="absolute inset-0 bg-gray-950/85 flex flex-col items-center justify-center z-[60] p-6 hidden">
             <h2 class="text-3xl md:text-4xl font-extrabold text-yellow-400 mb-1 tracking-wider animate-bounce">LEVEL UP!</h2>
             <p class="text-gray-400 text-sm md:text-base mb-8">생존을 위한 새로운 전략적 특성을 선택하세요.</p>
             
@@ -189,7 +189,7 @@
         // --- 모바일 여부 전역 판단 변수 선언 ---
         const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
-        // --- 모바일 조이스틱 전역 제어 변수 선언 (참조 오류 방지용) ---
+        // --- 모바일 조이스틱 전역 제어 변수 선언 ---
         let joystickActive = false;
         let touchMoveDir = { x: 0, y: 0 };
 
@@ -517,7 +517,7 @@
         let shockwaves = []; 
         let laserLines = []; // 부무장 공격용 시각 피드백 번개선 효과
 
-        // ** [독창성 기능 1] 에너지 충전 비콘 클래스 (충전 속도 천천히 오르도록 밸런싱) **
+        // ** [독창성 기능 1] 에너지 충전 비콘 클래스 **
         class EnergyBeacon {
             constructor(x, y) {
                 this.x = x;
@@ -535,7 +535,6 @@
                 // 플레이어가 범위 안에 서 있는지 검사
                 const d = Math.hypot(player.x - this.x, player.y - this.y);
                 if (d < this.radius) {
-                    // **[밸런스 수정] 충전 속도를 기존 0.25에서 0.06으로 대폭 하향하여 천천히 차오르게 연산 적용**
                     this.charge = Math.min(this.maxCharge, this.charge + 0.06 * dt);
                     
                     // 파티클 생성으로 점령 충전 상태 피드백 전달
@@ -966,6 +965,141 @@
             return nearest;
         }
 
+        // --- 레벨업 무작위 능력치 선택 데이터 ---
+        const ALL_UPGRADES = [
+            {
+                id: 'fire_rate',
+                name: '전술 탄창',
+                desc: '기본 총 발사 속도를 20% 단축시킵니다.',
+                icon: 'fa-bolt-lightning',
+                color: 'from-amber-400 to-orange-500',
+                action: () => { player.fireRate = Math.max(120, player.fireRate * 0.8); }
+            },
+            {
+                id: 'damage',
+                name: '고위력 탄환',
+                desc: '탄환 데미지를 30% 증가시킵니다.',
+                icon: 'fa-explosion',
+                color: 'from-red-500 to-rose-600',
+                action: () => { player.damage = Math.round(player.damage * 1.3); }
+            },
+            {
+                id: 'speed',
+                name: '전투 장화',
+                desc: '기본 이동 속도가 15% 증가합니다.',
+                icon: 'fa-shoe-prints',
+                color: 'from-emerald-400 to-green-600',
+                action: () => { player.baseSpeed += 0.5; }
+            },
+            {
+                id: 'pierce',
+                name: '관통탄',
+                desc: '총알이 적을 추가로 1명 더 관통합니다.',
+                icon: 'fa-angles-right',
+                color: 'from-cyan-400 to-blue-500',
+                action: () => { player.piercing += 1; }
+            },
+            {
+                id: 'max_hp',
+                name: '생명 아뮬렛',
+                desc: '최대 생명력을 하트 2칸 확장하고 완전 회복합니다.',
+                icon: 'fa-heart-pulse',
+                color: 'from-pink-500 to-red-500',
+                action: () => {
+                    player.maxHp += 2;
+                    player.hp = player.maxHp;
+                    updateHeartUI();
+                }
+            },
+            {
+                id: 'guardian',
+                name: '가디언 위성',
+                desc: '캐릭터 주위를 도는 자기장 궤도 위성을 1개 추가 생성합니다.',
+                icon: 'fa-shuttle-space',
+                color: 'from-violet-500 to-purple-600',
+                action: () => {
+                    player.shieldActive = true;
+                    const g = new Guardian();
+                    guardians.push(g);
+                    distributeGuardians();
+                }
+            },
+            {
+                id: 'magnet',
+                name: '전자석 수신기',
+                desc: '경험치 보석 자석 흡입 범위가 50% 넓어집니다.',
+                icon: 'fa-magnet',
+                color: 'from-indigo-400 to-indigo-600',
+                action: () => { player.magnetRange *= 1.5; }
+            },
+            {
+                id: 'heal',
+                name: '응급 패키지',
+                desc: '손상된 생명력을 하트 3칸 회복합니다.',
+                icon: 'fa-kit-medical',
+                color: 'from-teal-400 to-emerald-500',
+                action: () => { 
+                    player.hp = Math.min(player.maxHp, player.hp + 3); 
+                    updateHeartUI();
+                }
+            },
+            // 적 이동 속도 영구 디버프
+            {
+                id: 'enemy_slow',
+                name: '중력 압축기',
+                desc: '중력장을 왜곡하여 모든 적의 이동 속도를 영구적으로 20% 늦춥니다.',
+                icon: 'fa-weight-hanging',
+                color: 'from-orange-500 to-amber-600',
+                action: () => {
+                    player.enemySpeedMultiplier = Math.max(0.4, player.enemySpeedMultiplier - 0.2);
+                }
+            },
+            // 영구 플라즈마 에너지 쉴드 장벽
+            {
+                id: 'plasma_barrier',
+                name: '플라즈마 장벽',
+                desc: '캐릭터 주위에 영구적이고 거대한 플라즈마 장벽을 활성화하여 근접한 적에게 지속 피해를 줍니다.',
+                icon: 'fa-circle-dot',
+                color: 'from-pink-500 to-rose-500',
+                action: () => {
+                    if (!player.hasPlasmaBarrier) {
+                        player.hasPlasmaBarrier = true;
+                    } else {
+                        player.plasmaBarrierRadius += 10;
+                        player.plasmaBarrierDamage += 8;
+                    }
+                }
+            },
+            // 부무장 포탑 전투 드론 (2번째 자동 공격 - 화면 전체 자유 비행 순찰)
+            {
+                id: 'secondary_gun',
+                name: '전장 순찰 드론',
+                desc: '화면 전체를 부드럽게 유영 비행하며 가장 가까운 적에게 자동 전자기 사격(기본 사격의 1.5배 피해)을 퍼붓는 드론을 출격시킵니다.',
+                icon: 'fa-robot',
+                color: 'from-purple-500 to-fuchsia-600',
+                action: () => {
+                    if (player.secondaryGunLevel === 0) {
+                        player.droneX = player.x;
+                        player.droneY = player.y - 40;
+                        player.droneTargetX = randomRange(100, GAME_WIDTH - 100);
+                        player.droneTargetY = randomRange(100, GAME_HEIGHT - 100);
+                    }
+                    player.secondaryGunLevel++;
+                }
+            },
+            // 체인 테슬라 코일 (체인 라이트닝)
+            {
+                id: 'chain_lightning',
+                name: '테슬라 연쇄 번개',
+                desc: '기본 사격 명중 시 25% 확률로 적 사이를 연쇄 도약하는 전자기 전류 번개를 격발합니다.',
+                icon: 'fa-bolt',
+                color: 'from-yellow-400 to-cyan-400',
+                action: () => {
+                    player.chainLightningChance += 0.25;
+                }
+            }
+        ];
+
         // --- 게임 리셋 앤 시작 루프 ---
         function initGame() {
             player.reset();
@@ -1049,7 +1183,7 @@
             }
         }
 
-        // ** 레벨업 카드 선택 풀 구현 (생명 아뮬렛 레벨제한 추가) **
+        // ** 레벨업 카드 선택 풀 구현 (오접촉/중복 트리거 완벽 차단 및 모바일 터치 대응) **
         function openLevelUpSelect() {
             gameState = 'LEVELUP';
             document.getElementById('levelupScreen').classList.remove('hidden');
@@ -1071,9 +1205,11 @@
             const container = document.getElementById('cardContainer');
             container.innerHTML = '';
 
+            let selectionMade = false; // 중복 선택 입력을 예방하는 안전 가드 플래그
+
             chosen.forEach(item => {
                 const card = document.createElement('div');
-                card.className = "bg-gray-900 border-2 border-gray-800 hover:border-cyan-500 rounded-2xl p-6 cursor-pointer flex flex-col items-center text-center transition-all duration-200 transform hover:-translate-y-1.5 shadow-lg relative overflow-hidden group";
+                card.className = "bg-gray-900 border-2 border-gray-800 hover:border-cyan-500 rounded-2xl p-6 cursor-pointer flex flex-col items-center text-center transition-all duration-200 transform hover:-translate-y-1.5 shadow-lg relative overflow-hidden group pointer-events-auto";
                 
                 card.innerHTML = `
                     <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${item.color}"></div>
@@ -1084,10 +1220,21 @@
                     <p class="text-xs text-gray-400 leading-relaxed">${item.desc}</p>
                 `;
 
-                card.addEventListener('click', () => {
+                // 하나의 정돈된 입력 핸들러로 통합 설계
+                const selectCardHandler = (e) => {
+                    if (selectionMade) return;
+                    selectionMade = true;
+
+                    e.preventDefault();
+                    e.stopPropagation();
+
                     item.action();
                     closeLevelUpSelect();
-                });
+                };
+
+                // 데스크톱 클릭 및 모바일/태블릿 터치 둘 다 대응
+                card.addEventListener('click', selectCardHandler);
+                card.addEventListener('touchend', selectCardHandler);
 
                 container.appendChild(card);
             });
@@ -1126,18 +1273,6 @@
             const now = Date.now();
             const realElapsedTime = (now - startTime) / 1000;
             elapsedGameTime = realElapsedTime;
-
-            // --- **[독창성 기믹 2] 전술 비콘 실시간 젠 연산 (40초 주기 투하)** ---
-            if (now - lastBeaconTime > 40000) {
-                lastBeaconTime = now;
-                // 플레이어 주변 적절한 위치에 비콘 투하
-                const bx = randomRange(150, GAME_WIDTH - 150);
-                const by = randomRange(150, GAME_HEIGHT - 150);
-                beacons.push(new EnergyBeacon(bx, by));
-                
-                createDamageText(bx, by - 40, "에너지 비콘 점령지 투하!", '#10b981');
-                playSynthNote(520, 0.35, 'sine', 0.07);
-            }
 
             // --- 플레이어 실시간 상태이상 계산 연산 ---
             if (player.slowTimer > 0) {
